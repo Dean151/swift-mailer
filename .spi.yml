@@ -1,0 +1,4 @@
+version: 1
+builder:
+  configs:
+  - documentation_targets: [Mailer, MailerSES, MailerPostmark, MailerResend, MailerMailgun, MailerBrevo, MailerMailjet, MailerSendGrid, MailerScaleway]
