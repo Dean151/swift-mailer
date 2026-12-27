@@ -60,6 +60,12 @@ public struct MailerError: Error, Sendable, CustomStringConvertible {
     /// are permanent. When every transport of a group failed, the error is
     /// transient as soon as one of the failures is.
     public var isTransient: Bool
+    /// How long to wait before trying again, when the provider says so.
+    ///
+    /// It comes from the `Retry-After` header of HTTP APIs, and is at most
+    /// one day. When every transport of a group failed, it is the shortest
+    /// delay of the transient failures, or `nil` if one of them has none.
+    public var retryAfter: Duration?
     /// The name of the transport that failed, if the message reached one.
     public var transport: String?
     /// The HTTP status or the SMTP reply code.
@@ -80,6 +86,7 @@ public struct MailerError: Error, Sendable, CustomStringConvertible {
     public init(
         _ kind: Kind,
         isTransient: Bool? = nil,
+        retryAfter: Duration? = nil,
         transport: String? = nil,
         status: Int? = nil,
         providerCode: String? = nil,
@@ -94,6 +101,9 @@ public struct MailerError: Error, Sendable, CustomStringConvertible {
         case .invalidEmail, .unsupported, .rejected, .accountRejected: false
         }
         self.isTransient = isTransient ?? usuallyTransient
+        let transientFailures = failures.filter(\.isTransient)
+        let delays = transientFailures.compactMap(\.retryAfter)
+        self.retryAfter = retryAfter ?? (delays.count == transientFailures.count ? delays.min() : nil)
         self.transport = transport
         self.status = status
         self.providerCode = providerCode

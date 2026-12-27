@@ -41,7 +41,8 @@ import Logging
 /// `failover` and `roundrobin` remember which transports are failing.
 ///
 /// Logs contain transport names and status codes only: never addresses,
-/// content or credentials.
+/// content or credentials. The same goes for the spans: `mail send` for each
+/// message, with a `mail attempt` child for each transport a group tries.
 public struct Mailer: Sendable {
     public let transport: any MailTransport
     private let logger: Logger
@@ -73,9 +74,11 @@ public struct Mailer: Sendable {
     ///   decide whether to try again later.
     @discardableResult
     public func send(_ email: Email) async throws(MailerError) -> SentMessage {
-        try email.validate()
         do {
-            let sent = try await transport.send(email)
+            let sent = try await withMailSpan("mail send", transport: transport.name) { () throws(MailerError) in
+                try email.validate()
+                return try await transport.send(email)
+            }
             logger.debug("Mail accepted", metadata: ["transport": "\(sent.transport)"])
             return sent
         } catch {
@@ -134,6 +137,7 @@ extension MailerError {
             "error.status": "\(status ?? 0)",
             "error.code": "\(providerCode ?? "-")",
             "error.transient": "\(isTransient)",
+            "error.retry_after": "\(retryAfter.map { "\($0)" } ?? "-")",
         ]
     }
 }

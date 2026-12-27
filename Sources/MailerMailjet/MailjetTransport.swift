@@ -122,7 +122,7 @@ public struct MailjetTransport: MailTransport {
         let message = reply.decoded(as: Reply.self)?.Messages?.first
         // A refused message can come with a successful HTTP status.
         if message?.Status == "error" {
-            throw HTTPSender.error(for: Self.failure(reply), status: reply.status, transport: name)
+            throw HTTPSender.error(for: Self.failure(reply), reply: reply, transport: name)
         }
         return SentMessage(transport: name, id: message?.To?.first?.MessageID.map { String($0) })
     }

@@ -54,6 +54,27 @@ package struct HTTPReply: Sendable {
         headers.first { $0.name.lowercased() == name.lowercased() }?.value
     }
 
+    /// The `Retry-After` header, in seconds or as a date, up to one day: a
+    /// wrong value must not set a provider aside forever.
+    package func retryAfter(now: Date = Date()) -> Duration? {
+        guard let value = header("Retry-After")?.trimmingCharacters(in: .whitespaces) else {
+            return nil
+        }
+        let day = 86_400
+        if let seconds = Int(value) {
+            return seconds < 0 ? nil : .seconds(min(seconds, day))
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        guard let date = formatter.date(from: value) else {
+            return nil
+        }
+        let seconds = date.timeIntervalSince(now).rounded(.up)
+        return .seconds(Int(min(max(seconds, 0), Double(day))))
+    }
+
     package func decoded<Value: Decodable>(as type: Value.Type) -> Value? {
         try? JSONDecoder().decode(type, from: Data(body))
     }
@@ -130,15 +151,17 @@ package struct HTTPSender: Sendable {
             return reply
         }
 
-        throw Self.error(for: parseFailure(reply), status: reply.status, transport: transport)
+        throw Self.error(for: parseFailure(reply), reply: reply, transport: transport)
     }
 
-    package static func error(for failure: ProviderFailure, status: Int, transport: String) -> MailerError {
+    package static func error(for failure: ProviderFailure, reply: HTTPReply, transport: String) -> MailerError {
+        let status = reply.status
         let isAccount = failure.verdict == .account || [401, 402, 403].contains(status)
         let isTransient = failure.verdict == .transient || [408, 425, 429].contains(status) || status >= 500
         return MailerError(
             isAccount && !isTransient ? .accountRejected : .rejected,
             isTransient: isTransient,
+            retryAfter: isTransient ? reply.retryAfter() : nil,
             transport: transport,
             status: status,
             providerCode: failure.code,

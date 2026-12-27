@@ -45,7 +45,7 @@ roundrobin(DSN DSN …)?retry_period=60
 - `failover` uses the first transport, and the next ones when it fails. See ``FailoverTransport``.
 - `roundrobin` uses each transport in turn, and the next ones when it fails. See ``RoundRobinTransport``.
 
-DSNs are separated by whitespace. `retry_period` is the only option, and is optional: it is the number of seconds during which a failing transport is set aside, 60 by default.
+DSNs are separated by whitespace. `retry_period` is the only option, and is optional: it is the number of seconds during which a failing transport is set aside, 60 by default. When a provider asks for another delay with `Retry-After`, that delay is used instead.
 
 Groups can be nested:
 

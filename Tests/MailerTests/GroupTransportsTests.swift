@@ -72,6 +72,32 @@ struct GroupTransportsTests {
         #expect(try await transport.send(.fixture()).transport == "a")
     }
 
+    @Test("The delay asked by the provider replaces the retry period", arguments: [Duration.seconds(5), .seconds(300)])
+    func retryAfter(delay: Duration) async throws {
+        let transport = failover()
+        a.error = MailerError(.rejected, isTransient: true, retryAfter: delay)
+        #expect(try await transport.send(.fixture()).transport == "b")
+
+        a.error = nil
+        clock.advance(by: delay - .seconds(1))
+        #expect(try await transport.send(.fixture()).transport == "b")
+        clock.advance(by: .seconds(1))
+        #expect(try await transport.send(.fixture()).transport == "a")
+    }
+
+    @Test("When all fail, the delay is the shortest one, if all are known", arguments: [
+        (MailerError(.timeout, retryAfter: .seconds(9)), MailerError(.timeout, retryAfter: .seconds(5)), Duration.seconds(5)),
+        (MailerError(.timeout, retryAfter: .seconds(9)), MailerError(.accountRejected), .seconds(9)),
+        (MailerError(.timeout, retryAfter: .seconds(9)), MailerError(.timeout), nil),
+        (MailerError(.accountRejected), MailerError(.accountRejected), nil),
+    ])
+    func allFailDelay(first: MailerError, second: MailerError, expected: Duration?) async {
+        a.error = first
+        b.error = second
+        let error = await #expect(throws: MailerError.self) { try await failover().send(.fixture()) }
+        #expect(error?.retryAfter == expected)
+    }
+
     @Test("A transport set aside is still the last resort")
     func lastResort() async throws {
         let transport = failover()

@@ -6,6 +6,7 @@ import PackageDescription
 let asyncHTTPClient: Target.Dependency = .product(name: "AsyncHTTPClient", package: "async-http-client")
 let smtp: Target.Dependency = .product(name: "SMTP", package: "swift-smtp")
 let logging: Target.Dependency = .product(name: "Logging", package: "swift-log")
+let tracing: Target.Dependency = .product(name: "Tracing", package: "swift-distributed-tracing")
 
 let package = Package(
     name: "swift-mailer",
@@ -30,6 +31,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/Dean151/swift-smtp.git", from: "0.1.0"),
         .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"5.0.0"),
+        .package(url: "https://github.com/apple/swift-distributed-tracing.git", from: "1.3.0"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.6.0"),
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.81.0"),
         .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.29.0"),
@@ -40,6 +42,7 @@ let package = Package(
             name: "Mailer",
             dependencies: [
                 logging,
+                tracing,
                 .product(name: "MIME", package: "swift-smtp"),
                 smtp,
                 .product(name: "NIOConcurrencyHelpers", package: "swift-nio"),
@@ -67,7 +70,14 @@ let package = Package(
             ],
             path: "Demo/MailerDemo"
         ),
-        .testTarget(name: "MailerTests", dependencies: ["Mailer"]),
+        .testTarget(
+            name: "MailerTests",
+            dependencies: [
+                "Mailer",
+                tracing,
+                .product(name: "InMemoryTracing", package: "swift-distributed-tracing"),
+            ]
+        ),
         .testTarget(
             name: "MailerProvidersTests",
             dependencies: [

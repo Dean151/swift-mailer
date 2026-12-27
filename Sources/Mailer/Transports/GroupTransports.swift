@@ -29,9 +29,10 @@ import NIOConcurrencyHelpers
 /// it fails.
 ///
 /// After a failure that is not about the message itself (network, rate
-/// limit, refused account…), a transport is set aside for `retryPeriod`:
-/// it is then tried only if all the others fail. Once the period is over,
-/// it takes its place back.
+/// limit, refused account…), a transport is set aside for `retryPeriod`, or
+/// for ``MailerError/retryAfter`` when the provider gives a delay: it is then
+/// tried only if all the others fail. Once the period is over, it takes its
+/// place back.
 ///
 /// - Important: After a timeout, there is no way to know if the message was
 ///   accepted. Falling back may then deliver it twice.
@@ -142,7 +143,10 @@ private final class TransportGroup: Sendable {
         var failures: [MailerError] = []
         for index in attemptOrder() {
             do {
-                let sent = try await transports[index].send(email)
+                let transport = transports[index]
+                let sent = try await withMailSpan("mail attempt", transport: transport.name) { () throws(MailerError) in
+                    try await transport.send(email)
+                }
                 state.withLockedValue { $0.asideUntil[index] = nil }
                 return sent
             } catch {
@@ -155,7 +159,7 @@ private final class TransportGroup: Sendable {
                 }
                 logger.notice("Mail transport failed", metadata: error.logMetadata)
                 if error.concernsTransport {
-                    let deadline = now().advanced(by: retryPeriod)
+                    let deadline = now().advanced(by: error.retryAfter ?? retryPeriod)
                     state.withLockedValue { $0.asideUntil[index] = deadline }
                 }
                 failures.append(error)

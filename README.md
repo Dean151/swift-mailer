@@ -39,7 +39,7 @@ API. A DSN chooses the transport, with failover if you want it.
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Dean151/swift-mailer.git", from: "0.1.0"),
+    .package(url: "https://github.com/Dean151/swift-mailer.git", from: "0.2.0"),
 ],
 targets: [
     .target(
@@ -123,12 +123,24 @@ every scheme, option and encryption rule.
 - Any failure moves on to the next transport, except an invalid message or a
   cancelled task.
 - A transport with a network, rate limit, server or account failure is set
-  aside for `retry_period`, then takes its place back. Meanwhile, it is only
-  used if all the others fail.
+  aside for `retry_period`, or for the delay the provider asks for with
+  `Retry-After`, then takes its place back. Meanwhile, it is only used if all
+  the others fail.
 - If every transport fails, the error is transient as soon as one of the
   failures is: that transport may recover. See `MailerError.failures`.
 - After a timeout, nobody knows if the message was accepted. Failing over may
   then deliver it twice.
+
+## Retries, logs and traces
+
+- `MailerError.isTransient` tells whether to try again, and `retryAfter` how
+  long to wait when the provider says so. The mailer never waits by itself.
+- Pass a `logger` to log outcomes. Nothing is logged by default.
+- Each message is a `mail send` span of
+  [swift-distributed-tracing](https://github.com/apple/swift-distributed-tracing),
+  with a `mail attempt` child for each transport a failover tries. Without a
+  tracer in your application, this does nothing.
+- Logs and spans never contain addresses, content or credentials.
 
 ## Limits of the APIs
 
